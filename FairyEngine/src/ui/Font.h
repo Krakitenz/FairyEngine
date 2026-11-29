@@ -1,33 +1,33 @@
-#pragma once
+﻿#pragma once
 #include <glad/gl.h>
 #include <stb_truetype.h>
-#include <array>
+#include <cstdint>
 #include <string>
+#include <unordered_map>
 
 namespace fairy::ui {
 
 	class Font {
 	public:
+		static constexpr int AtlasSize = 2048;
+
 		Font(const std::string& path, float pixelHeight);
 		~Font();
+		Font(const Font&) = delete;
+		Font& operator=(const Font&) = delete;
 
 		GLuint texture() const { return m_texture; }
 		float pixelHeight() const { return m_pixelHeight; }
-		const stbtt_bakedchar* glyphs() const { return m_glyphs.data(); }
-		float textWidth(const std::string& text) const {
-			float width = 0.0f;
-			for (const unsigned char character : text) {
-				if (character >= 32 && character <= 127) {
-					width += m_glyphs[character - 32].xadvance;
-				}
-			}
-			return width;
-		}
+		float lineHeight() const { return m_pixelHeight * 1.3f; }
+		int atlasSize() const { return AtlasSize; }
+		const stbtt_packedchar& glyph(std::uint32_t codePoint) const;
+		float glyphAdvance(std::uint32_t codePoint) const;
+		float textWidth(const std::string& text) const;
 
 	private:
 		GLuint m_texture = 0;
-		float m_pixelHeight;
-		std::array<stbtt_bakedchar, 96> m_glyphs;
+		float m_pixelHeight = 0.0f;
+		std::unordered_map<std::uint32_t, stbtt_packedchar> m_glyphs;
 	};
 
 }

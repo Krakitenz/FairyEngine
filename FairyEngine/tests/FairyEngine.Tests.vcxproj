@@ -78,6 +78,7 @@
 	<ClCompile Include="..\src\core\Camera.cpp" />
 	<ClCompile Include="..\src\world\LevelManager.cpp" />
 	<ClCompile Include="..\src\world\WorldManager.cpp" />
+	<ClCompile Include="..\src\game\dialogue\DialogueSequence.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

@@ -1,4 +1,4 @@
-#include "core/Window.h"
+﻿#include "core/Window.h"
 #include <cstdio>
 #include <stdexcept>
 
@@ -31,6 +31,9 @@ namespace fairy::core {
             m_glfwInitialized = false;
             throw std::runtime_error("glfwCreateWindow failed");
         }
+
+        glfwSetWindowSizeLimits(m_handle, 640, 360,
+            GLFW_DONT_CARE, GLFW_DONT_CARE);
 
         glfwMakeContextCurrent(m_handle);
         glfwSwapInterval(1);

@@ -161,6 +161,8 @@
     <ClCompile Include="src\ui\UIQuadRenderer.cpp" />
     <ClCompile Include="src\ui\Button.cpp" />
     <ClCompile Include="src\game\ui\MainMenu.cpp" />
+    <ClCompile Include="src\game\dialogue\DialogueSequence.cpp" />
+    <ClCompile Include="src\game\ui\DialogueBox.cpp" />
     <ClCompile Include="src\core\Framebuffer.cpp" />
     <ClCompile Include="src\core\Player.cpp" />
     <ClCompile Include="src\core\Shader.cpp" />
@@ -186,6 +188,9 @@
     <ClInclude Include="src\ui\UIQuadRenderer.h" />
     <ClInclude Include="src\ui\Button.h" />
     <ClInclude Include="src\game\ui\MainMenu.h" />
+    <ClInclude Include="src\ui\Utf8.h" />
+    <ClInclude Include="src\game\dialogue\DialogueSequence.h" />
+    <ClInclude Include="src\game\ui\DialogueBox.h" />
     <ClInclude Include="src\core\Framebuffer.h" />
     <ClInclude Include="src\core\Layer.h" />
     <ClInclude Include="src\core\Player.h" />
@@ -207,6 +212,7 @@
     <None Include="assets\PoetryVelvetRegularDemo-pgzzv.ttf" />
     <None Include="assets\PoetryVelvetItalicDemo-DY99x.ttf" />
     <None Include="assets\locations\intro.location" />
+    <None Include="assets\dialogues\intro.dialogue" />
     <None Include="tests\FairyEngine.Tests.vcxproj" />
     <None Include="tools\TestLocationTransition.ps1" />
   </ItemGroup>
