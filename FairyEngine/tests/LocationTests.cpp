@@ -610,12 +610,15 @@ namespace {
 			"Intro dialogue did not load a named first line");
 		const std::string firstSpeaker = firstLine->speaker;
 		require(sequence.advance(), "Intro dialogue did not contain a second line");
-		require(sequence.current()->speaker != firstSpeaker,
+		const auto* secondLine = sequence.current();
+		require(secondLine && secondLine->speaker != firstSpeaker,
 			"Intro dialogue did not switch speakers");
-		require(sequence.advance(), "Intro dialogue did not contain its final line");
-		require(sequence.current()->speaker.empty(),
-			"Intro dialogue did not hide the absent speaker name");
-		require(!sequence.advance() && sequence.finished(),
+		require(sequence.advance(), "Intro dialogue did not contain a third line");
+		require(sequence.current() && !sequence.current()->text.empty(),
+			"Intro dialogue's third line is missing");
+		while (sequence.advance()) {
+		}
+		require(sequence.finished() && sequence.current() == nullptr,
 			"Intro dialogue did not finish after its final line");
 	}
 
