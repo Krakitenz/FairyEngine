@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include "core/Shader.h"
 
 namespace fairy::ui {
@@ -8,6 +8,7 @@ namespace fairy::ui {
 		UIQuadRenderer(int width, int height);
 		~UIQuadRenderer();
 
+		void resize(int width, int height);
 		void draw(float x, float y, float width, float height,
 			float r, float g, float b, float a);
 

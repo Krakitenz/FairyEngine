@@ -1,7 +1,9 @@
-#include "ui/TextRenderer.h"
+﻿#include "ui/TextRenderer.h"
+#include "ui/Utf8.h"
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
+#include <stdexcept>
 #include <vector>
 
 namespace fairy::ui {
@@ -25,6 +27,14 @@ namespace fairy::ui {
 		glBindVertexArray(0);
 	}
 
+	void TextRenderer::resize(int width, int height) {
+		if (width <= 0 || height <= 0) {
+			throw std::invalid_argument("Text renderer dimensions must be positive");
+		}
+		m_width = width;
+		m_height = height;
+	}
+
 	TextRenderer::~TextRenderer() {
 		if (m_vbo) glDeleteBuffers(1, &m_vbo);
 		if (m_vao) glDeleteVertexArrays(1, &m_vao);
@@ -44,30 +54,53 @@ namespace fairy::ui {
 		float x, float y, float r, float g, float b, float a) {
 		float cursorX = x;
 		float cursorY = y;
-		const stbtt_bakedchar* glyphs = font.glyphs();
-		glActiveTexture(GL_TEXTURE0);
-		glBindTexture(GL_TEXTURE_2D, font.texture());
-		glBindVertexArray(m_vao);
-		m_shader.setVec4("uColor", r, g, b, a);
+		std::vector<float> vertices;
+		const std::vector<detail::Utf8CodePoint> codePoints = detail::decodeUtf8(text);
+		vertices.reserve(codePoints.size() * 24);
 
-		for (const unsigned char character : text) {
-			if (character < 32 || character > 127) continue;
-			stbtt_aligned_quad quad;
-			stbtt_GetBakedQuad(glyphs, 512, 512,
-				character - 32, &cursorX, &cursorY, &quad, 1);
+		for (const detail::Utf8CodePoint& codePoint : codePoints) {
+			if (codePoint.value == '\n') {
+				cursorX = x;
+				cursorY += font.lineHeight();
+				continue;
+			}
+			if (codePoint.value == '\r') {
+				continue;
+			}
+			if (codePoint.value == '\t') {
+				cursorX += font.glyphAdvance(' ') * 4.0f;
+				continue;
+			}
+			if (codePoint.value < 32) {
+				continue;
+			}
 
-			const float vertices[] = {
+			stbtt_aligned_quad quad{};
+			stbtt_GetPackedQuad(&font.glyph(codePoint.value), font.atlasSize(),
+				font.atlasSize(), 0, &cursorX, &cursorY, &quad, 0);
+			vertices.insert(vertices.end(), {
 				quad.x0, m_height - quad.y1, quad.s0, quad.t1,
 				quad.x1, m_height - quad.y1, quad.s1, quad.t1,
 				quad.x1, m_height - quad.y0, quad.s1, quad.t0,
 				quad.x0, m_height - quad.y1, quad.s0, quad.t1,
 				quad.x1, m_height - quad.y0, quad.s1, quad.t0,
 				quad.x0, m_height - quad.y0, quad.s0, quad.t0,
-			};
-			glBindBuffer(GL_ARRAY_BUFFER, m_vbo);
-			glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(vertices), vertices);
-			glDrawArrays(GL_TRIANGLES, 0, 6);
+			});
 		}
+		if (vertices.empty()) {
+			return;
+		}
+
+		glActiveTexture(GL_TEXTURE0);
+		glBindTexture(GL_TEXTURE_2D, font.texture());
+		glBindVertexArray(m_vao);
+		m_shader.setVec4("uColor", r, g, b, a);
+		glBindBuffer(GL_ARRAY_BUFFER, m_vbo);
+		glBufferData(GL_ARRAY_BUFFER,
+			static_cast<GLsizeiptr>(vertices.size() * sizeof(float)),
+			vertices.data(), GL_DYNAMIC_DRAW);
+		glDrawArrays(GL_TRIANGLES, 0,
+			static_cast<GLsizei>(vertices.size() / 4));
 		glBindVertexArray(0);
 	}
 

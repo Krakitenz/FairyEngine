@@ -1,4 +1,4 @@
-#include "config/GameConfig.h"
+﻿#include "config/GameConfig.h"
 #include "core/Animation.h"
 #include "core/Camera.h"
 #include "core/Layer.h"
@@ -7,6 +7,8 @@
 #include "core/Sprite.h"
 #include "core/Texture.h"
 #include "core/Window.h"
+#include "game/dialogue/DialogueSequence.h"
+#include "game/ui/DialogueBox.h"
 #include "world/Location.h"
 #include "world/WorldManager.h"
 #include <algorithm>
@@ -30,6 +32,8 @@ namespace {
 	using fairy::core::Sprite;
 	using fairy::core::Texture;
 	using fairy::core::Window;
+	using fairy::game::dialogue::DialogueSequence;
+	using fairy::game::ui::DialogueBox;
 	using fairy::world::Location;
 	using fairy::world::WorldManager;
 
@@ -206,8 +210,31 @@ namespace {
 		camera.setWorldBounds(static_cast<float>(initialWidth),
 			static_cast<float>(initialHeight));
 
+		std::unique_ptr<DialogueSequence> dialogueSequence;
+		std::unique_ptr<DialogueBox> dialogueBox;
+		try {
+			dialogueSequence = std::make_unique<DialogueSequence>(
+				DialogueSequence::load("assets/dialogues/intro.dialogue"));
+			const auto* firstLine = dialogueSequence->current();
+			if (!firstLine) {
+				throw std::runtime_error("Intro dialogue contains no current line");
+			}
+			dialogueBox = std::make_unique<DialogueBox>(initialWidth,
+				initialHeight, "assets/PoetryVelvetRegularDemo-pgzzv.ttf");
+			dialogueBox->setLine(*firstLine);
+		}
+		catch (const std::exception& error) {
+			std::cerr << "[Dialogue] Could not load the intro dialogue: "
+				<< error.what() << '\n';
+			dialogueSequence.reset();
+			dialogueBox.reset();
+		}
+
 		int viewportWidth = initialWidth;
 		int viewportHeight = initialHeight;
+		bool previousSpaceDown = false;
+		bool previousEnterDown = false;
+		bool previousMouseDown = false;
 		auto previousFrame = std::chrono::steady_clock::now();
 		while (!window.shouldClose()) {
 			const auto now = std::chrono::steady_clock::now();
@@ -215,6 +242,27 @@ namespace {
 			previousFrame = now;
 
 			window.pollEvents();
+			const bool spaceDown = glfwGetKey(window.handle(), GLFW_KEY_SPACE) == GLFW_PRESS;
+			const bool enterDown = glfwGetKey(window.handle(), GLFW_KEY_ENTER) == GLFW_PRESS;
+			const bool mouseDown = glfwGetMouseButton(
+				window.handle(), GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS;
+			const bool confirmPressed = (spaceDown && !previousSpaceDown)
+				|| (enterDown && !previousEnterDown)
+				|| (mouseDown && !previousMouseDown);
+			previousSpaceDown = spaceDown;
+			previousEnterDown = enterDown;
+			previousMouseDown = mouseDown;
+
+			if (confirmPressed && dialogueSequence && dialogueBox
+				&& !dialogueSequence->finished()) {
+				if (!dialogueBox->advancePage() && dialogueSequence->advance()) {
+					const auto* nextLine = dialogueSequence->current();
+					if (nextLine) {
+						dialogueBox->setLine(*nextLine);
+					}
+				}
+			}
+
 			const int width = window.width();
 			const int height = window.height();
 			if (width <= 0 || height <= 0) {
@@ -224,6 +272,9 @@ namespace {
 			if (width != viewportWidth || height != viewportHeight) {
 				sceneRenderer.resize(width, height);
 				postProcessor.resize(width, height);
+				if (dialogueBox) {
+					dialogueBox->resize(width, height);
+				}
 				camera.setViewportSize(static_cast<float>(width),
 					static_cast<float>(height));
 				camera.setWorldBounds(static_cast<float>(width),
@@ -241,6 +292,9 @@ namespace {
 			sceneRenderer.render(camera);
 			postProcessor.render(sceneRenderer.colorTexture(),
 				width * 0.5f, height * 0.5f);
+			if (dialogueBox && dialogueSequence && !dialogueSequence->finished()) {
+				dialogueBox->draw();
+			}
 			window.swapBuffers();
 		}
 	}

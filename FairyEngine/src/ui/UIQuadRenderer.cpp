@@ -1,7 +1,8 @@
-#include "ui/UIQuadRenderer.h"
+﻿#include "ui/UIQuadRenderer.h"
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
+#include <stdexcept>
 
 namespace fairy::ui {
 
@@ -23,6 +24,14 @@ namespace fairy::ui {
 			2 * sizeof(float), (void*)0);
 		glEnableVertexAttribArray(0);
 		glBindVertexArray(0);
+	}
+
+	void UIQuadRenderer::resize(int width, int height) {
+		if (width <= 0 || height <= 0) {
+			throw std::invalid_argument("UI renderer dimensions must be positive");
+		}
+		m_width = width;
+		m_height = height;
 	}
 
 	UIQuadRenderer::~UIQuadRenderer() {

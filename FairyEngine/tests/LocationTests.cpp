@@ -1,6 +1,8 @@
-#include "world/LevelManager.h"
+﻿#include "world/LevelManager.h"
 #include "world/WorldManager.h"
 #include "core/Camera.h"
+#include "game/dialogue/DialogueSequence.h"
+#include "ui/Utf8.h"
 #include <stb_image.h>
 #include <cmath>
 #include <filesystem>
@@ -588,15 +590,112 @@ namespace {
 			"assets/shaders/ui_text.vert",
 			"assets/shaders/ui_text.frag",
 			"assets/PoetryVelvetRegularDemo-pgzzv.ttf",
-			"assets/PoetryVelvetItalicDemo-DY99x.ttf"
+			"assets/PoetryVelvetItalicDemo-DY99x.ttf",
+			"assets/dialogues/intro.dialogue"
 		};
 
 		for (const std::string& resource : resources) {
 			require(std::filesystem::is_regular_file(resource),
-				"Required shader or font is missing: " + resource);
+				"Required resource is missing: " + resource);
 			require(std::filesystem::file_size(resource) > 0,
-				"Required shader or font is empty: " + resource);
+				"Required resource is empty: " + resource);
 		}
+	}
+
+	void testIntroDialogueScriptLoadsAndAdvances() {
+		auto sequence = fairy::game::dialogue::DialogueSequence::load(
+			"assets/dialogues/intro.dialogue");
+		const auto* firstLine = sequence.current();
+		require(firstLine && !firstLine->speaker.empty() && !firstLine->text.empty(),
+			"Intro dialogue did not load a named first line");
+		const std::string firstSpeaker = firstLine->speaker;
+		require(sequence.advance(), "Intro dialogue did not contain a second line");
+		const auto* secondLine = sequence.current();
+		require(secondLine && secondLine->speaker != firstSpeaker,
+			"Intro dialogue did not switch speakers");
+		require(sequence.advance(), "Intro dialogue did not contain a third line");
+		require(sequence.current() && !sequence.current()->text.empty(),
+			"Intro dialogue's third line is missing");
+		while (sequence.advance()) {
+		}
+		require(sequence.finished() && sequence.current() == nullptr,
+			"Intro dialogue did not finish after its final line");
+	}
+
+	void testDialogueSequenceLoadsUtf8AndAllowsAnUnnamedSpeaker() {
+		TemporaryDirectory directory;
+		const std::string speaker = "\xD0\x9C\xD0\xB8\xD1\x80\xD0\xB0";
+		const std::string text = "\xD0\x9F\xD1\x80\xD0\xB8\xD0\xB2\xD0\xB5\xD1\x82";
+		const auto path = directory.write("intro.dialogue",
+			"\xEF\xBB\xBF# UTF-8 test\n" + speaker + "|" + text + "\n|Second line\n");
+
+		auto sequence = fairy::game::dialogue::DialogueSequence::load(path.string());
+		require(sequence.current() != nullptr, "Dialogue did not expose its first line");
+		require(sequence.current()->speaker == speaker,
+			"Dialogue parser changed the UTF-8 speaker name");
+		require(sequence.current()->text == text,
+			"Dialogue parser changed the UTF-8 line text");
+		require(sequence.advance(), "Dialogue did not advance to its second line");
+		require(sequence.current()->speaker.empty(),
+			"An unnamed speaker was not preserved as empty");
+		require(sequence.current()->text == "Second line",
+			"Dialogue parser did not preserve the unnamed speaker's line");
+	}
+
+	void testDialogueSequenceAdvancesOneLineAtATimeAndFinishes() {
+		fairy::game::dialogue::DialogueSequence sequence({
+			{ "First", "One" },
+			{ "Second", "Two" },
+			{ "Third", "Three" }
+		});
+
+		require(sequence.currentIndex() == 0, "Dialogue did not start at the first line");
+		require(sequence.advance(), "Dialogue did not advance to the second line");
+		require(sequence.currentIndex() == 1 && sequence.current()->speaker == "Second",
+			"One advance skipped or failed to select exactly the next line");
+		require(sequence.advance(), "Dialogue did not advance to the third line");
+		require(sequence.currentIndex() == 2 && sequence.current()->speaker == "Third",
+			"Dialogue did not select its final line");
+		require(!sequence.advance(), "Dialogue reported a line after its final entry");
+		require(sequence.finished() && sequence.current() == nullptr,
+			"Dialogue did not finish cleanly after its final entry");
+		require(!sequence.advance(), "A finished dialogue advanced again");
+	}
+
+	void testDialogueLoaderReportsMissingAndMalformedScripts() {
+		TemporaryDirectory directory;
+		const auto malformedPath = directory.write("malformed.dialogue",
+			"Speaker|Valid line\nThis line has no separator\n");
+		const std::string malformedError = expectThrows<std::runtime_error>([&] {
+			fairy::game::dialogue::DialogueSequence::load(malformedPath.string());
+		});
+		require(malformedError.find("malformed.dialogue:2") != std::string::npos,
+			"Malformed dialogue error did not identify its source line");
+
+		const auto missingPath = malformedPath.parent_path() / "missing.dialogue";
+		const std::string missingError = expectThrows<std::runtime_error>([&] {
+			fairy::game::dialogue::DialogueSequence::load(missingPath.string());
+		});
+		require(missingError.find("Cannot open dialogue script") != std::string::npos,
+			"Missing dialogue script did not produce an explicit error");
+	}
+
+	void testUtf8DecoderHandlesCyrillicAndInvalidBytes() {
+		const std::string cyrillic = "\xD0\x9C\xD0\xB8\xD1\x80\xD0\xB0";
+		const auto decoded = fairy::ui::detail::decodeUtf8(cyrillic);
+		require(decoded.size() == 4, "UTF-8 decoder returned the wrong number of code points");
+		require(decoded[0].value == 0x041C && decoded[1].value == 0x0438
+			&& decoded[2].value == 0x0440 && decoded[3].value == 0x0430,
+			"UTF-8 decoder did not decode Cyrillic code points correctly");
+		const auto punctuation = fairy::ui::detail::decodeUtf8("\xE2\x80\x94");
+		require(punctuation.size() == 1 && punctuation[0].value == 0x2014,
+			"UTF-8 decoder did not preserve special punctuation");
+
+		const std::string invalid("\xF0\x28\x8C\x28", 4);
+		const auto replaced = fairy::ui::detail::decodeUtf8(invalid);
+		require(replaced.size() == 4 && replaced[0].value == 0xFFFD
+			&& replaced[2].value == 0xFFFD,
+			"Invalid UTF-8 was not converted to replacement code points");
 	}
 
 }
@@ -633,7 +732,12 @@ int main() {
 		{ "WorldManager uses the registered ID for a loaded location", testWorldManagerUsesRegisteredIdForLoadedLocation },
 		{ "project scenes and referenced images load", testProjectScenesAndReferencedImagesLoad },
 		{ "fog frames load with consistent dimensions", testFogFramesLoadWithConsistentDimensions },
-		{ "shader and font resources exist", testShadersAndFontsExist }
+		{ "shader and font resources exist", testShadersAndFontsExist },
+		{ "intro dialogue script loads and advances", testIntroDialogueScriptLoadsAndAdvances },
+		{ "dialogue parser preserves UTF-8 and unnamed speakers", testDialogueSequenceLoadsUtf8AndAllowsAnUnnamedSpeaker },
+		{ "dialogue advances one line at a time and finishes", testDialogueSequenceAdvancesOneLineAtATimeAndFinishes },
+		{ "dialogue loader reports missing and malformed scripts", testDialogueLoaderReportsMissingAndMalformedScripts },
+		{ "UTF-8 decoder handles Cyrillic and invalid bytes", testUtf8DecoderHandlesCyrillicAndInvalidBytes }
 	};
 
 	std::size_t passed = 0;
